@@ -21,6 +21,7 @@ from opensquilla.paths import default_opensquilla_home
 _KEY_URLS = {
     "tokenrhythm": "https://tokenrhythm.studio/account/keys",
     "openrouter": "https://openrouter.ai/keys",
+    "unbound": "https://useunbound.ai/settings/api/keys",
     "openai": "https://platform.openai.com/api-keys",
     "anthropic": "https://console.anthropic.com/settings/keys",
     "deepseek": "https://platform.deepseek.com/api_keys",

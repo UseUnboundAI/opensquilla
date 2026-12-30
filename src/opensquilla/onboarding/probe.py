@@ -788,6 +788,27 @@ def _discover_model_row(info: ModelInfo, provider_id: str) -> dict[str, object]:
     from opensquilla.provider.model_catalog import shared_catalog
 
     catalog = shared_catalog()
+    if provider_id == "unbound":
+        # Drafts must not inherit limits, prices or flags from a saved connection.
+        capabilities = ["chat", "tools"]
+        if info.supports_reasoning:
+            capabilities.append("reasoning")
+        if info.supports_vision:
+            capabilities.append("vision")
+        override = catalog.user_context_window_override(info.model_id, provider=provider_id)
+        return {
+            "id": info.model_id,
+            "name": info.display_name,
+            "contextWindow": override or info.context_window,
+            "maxOutputTokens": info.max_output_tokens,
+            "capabilities": capabilities,
+            "pricing": {
+                "inputPer1k": info.input_cost_per_1k,
+                "outputPer1k": info.output_cost_per_1k,
+            } if (info.metadata or {}).get("prices") else None,
+            "capabilitySource": "live",
+            "metadata": info.metadata,
+        }
     entry = catalog.resolve_entry(info.model_id, provider=provider_id)
     metadata = _provider_metadata_wire(info, provider_id, catalog)
     override_window = catalog.user_context_window_override(info.model_id, provider=provider_id)
@@ -952,7 +973,7 @@ async def discover_provider_models(
             detail=redact_error_text(str(exc), known_secrets=(resolved_key,)),
         )
 
-    if not provider_models:
+    if not provider_models and provider_id != "unbound":
         # Distinct from a classified failure: the provider answered but lists
         # nothing (or does not support listing) — ok, just no live source.
         return ProviderModelsDiscoverResult(ok=True, provider_id=provider_id, source="none")
