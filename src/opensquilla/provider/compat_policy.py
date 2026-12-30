@@ -472,6 +472,10 @@ _POLICIES_BY_KIND: dict[str, OpenAICompatPolicy] = {
         max_completion_tokens_model_prefixes=("gpt-5", "o1", "o3", "o4"),
         omit_temperature_when_thinking_model_prefixes=("gpt-5.4", "gpt-5.5"),
     ),
+    "unbound": OpenAICompatPolicy(
+        display_name="Unbound AI",
+        official_host="api.useunbound.ai",
+    ),
     "openrouter": OpenAICompatPolicy(
         display_name="OpenRouter",
         official_host="openrouter.ai",

@@ -239,6 +239,12 @@ def _build_provider(cfg: ProviderConfig) -> LLMProvider:
 
     context = _build_context(cfg, spec)
 
+    if provider_id == "unbound":
+        if not context.api_key:
+            raise ProviderBuildError("Unbound AI requires an API key")
+        if context.base_url.rstrip("/") != spec.default_base_url:
+            raise ProviderBuildError("Unbound AI requires its official API endpoint")
+
     if not context.base_url and spec.requires_base_url():
         raise ProviderBuildError(_missing_base_url_message(cfg.provider))
 

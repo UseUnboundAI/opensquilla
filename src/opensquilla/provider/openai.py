@@ -3358,6 +3358,7 @@ class OpenAIProvider:
             # the OpenRouter dialect instead of silently degrading.
             provider_kind = "openrouter" if "openrouter.ai" in self._base_url else "openai"
         self._provider_kind = provider_kind
+        self._unbound_model: ModelInfo | None = None
         # Keep configured deployment identity separate from the adapter family
         # (``provider_name``) and wire dialect (``_provider_kind``).  A
         # DashScope or DeepSeek instance still needs OpenAI-family behavior,
@@ -3614,7 +3615,12 @@ class OpenAIProvider:
             self._provider_kind == "dashscope" and include_reasoning_content
         ):
             payload["preserve_thinking"] = True
-        if _should_use_max_completion_tokens(
+        if self._provider_kind == "unbound" and (
+            "max_tokens" not in cfg.model_fields_set or cfg.max_tokens == 0
+        ):
+            # A framework default is not an operator-specified output limit.
+            pass
+        elif _should_use_max_completion_tokens(
             self._compat,
             self._provider_kind,
             self._base_url,
@@ -3880,6 +3886,34 @@ class OpenAIProvider:
         from opensquilla.desktop_account import is_account_credential
         from opensquilla.provider.failures import ProviderFailureKind, classify_provider_error
         managed = is_account_credential(self._api_key)
+        if self._provider_kind == "unbound":
+            from .image_projection import has_image_blocks
+
+            # A manually entered ID must pass the same check as the picker.
+            # Never use the shared pricing catalog as account authorization.
+            if self._unbound_model is None or self._unbound_model.model_id != self._model:
+                try:
+                    await self.list_models(raise_on_error=True)
+                except Exception as exc:
+                    status = getattr(getattr(exc, "response", None), "status_code", None)
+                    yield ErrorEvent(
+                        message="Could not verify the Unbound AI model catalog.",
+                        code=str(status or "model_catalog_unavailable"),
+                        http_status=status,
+                    )
+                    return
+            if self._unbound_model is None:
+                yield ErrorEvent(
+                    message="Select an available Unbound AI chat model with streaming and tools.",
+                    code="model_not_found",
+                )
+                return
+            if not self._unbound_model.supports_vision and has_image_blocks(messages):
+                yield ErrorEvent(
+                    message="The selected Unbound AI model does not accept images.",
+                    code="unsupported_modality",
+                )
+                return
         async for event in self._stream_impl(messages, tools, cfg):
             if managed and isinstance(event, ErrorEvent):
                 kind = classify_provider_error(
@@ -4050,6 +4084,8 @@ class OpenAIProvider:
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         headers.update(provider_app_headers(self._base_url))
+        if self._provider_kind == "unbound":
+            headers["Idempotency-Key"] = uuid4().hex
         headers.update(
             tokenrhythm_install_id_headers(
                 self._provider_kind,
@@ -6804,6 +6840,8 @@ class OpenAIProvider:
         so callers that must distinguish a wrong key from an empty catalog
         (e.g. onboarding discovery) can classify it.
         """
+        if self._provider_kind == "unbound":
+            self._unbound_model = None
         headers = (
             {"Authorization": f"Bearer {self._api_key}"}
             if self._api_key
@@ -6853,7 +6891,14 @@ class OpenAIProvider:
                         for row in rows
                         if str(row.get("id", "")).lower() not in excluded_model_ids
                     ]
-                if self._provider_kind == "tokenrhythm":
+                if self._provider_kind == "unbound":
+                    from .unbound_catalog import unbound_models
+
+                    models = unbound_models(rows, api_key=self._api_key)
+                    self._unbound_model = next(
+                        (m for m in models if m.model_id == self._model), None
+                    )
+                elif self._provider_kind == "tokenrhythm":
                     declared = parse_tokenrhythm_declared(
                         {"data": rows},
                         known_secret=self._api_key,

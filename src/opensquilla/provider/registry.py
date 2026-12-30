@@ -193,6 +193,14 @@ for _provider_spec in [
         selectable_model_catalog="verified_live",
     ),
     _spec(
+        "unbound",
+        "openai_compat",
+        "unbound",
+        "UNBOUND_API_KEY",
+        "https://api.useunbound.ai/v1",
+        selectable_model_catalog="verified_live",
+    ),
+    _spec(
         "openai",
         "openai_compat",
         "openai",

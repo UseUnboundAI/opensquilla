@@ -510,6 +510,10 @@ class ModelCatalog:
                 output_cost_per_1k=_price_per_1k(pricing.get("completion")),
             )
 
+    def _marketplace_info(self, model_id: str, provider: str) -> ModelInfo | None:
+        # Unbound API IDs can overlap OpenRouter while denoting different deployments.
+        return None if provider.strip().lower() == "unbound" else self._models.get(model_id)
+
     def get_capabilities(
         self,
         model_id: str,
@@ -547,7 +551,7 @@ class ModelCatalog:
         # historical ordering — a live reasoning hit outranks the
         # api.openai.com host guard below.
         #
-        info = self._models.get(model_id)
+        info = self._marketplace_info(model_id, provider_name)
         override_fields = self._user_override_fields(
             model_id.strip(), (provider_name or "").strip().lower()
         )
@@ -638,7 +642,7 @@ class ModelCatalog:
         layers = (
             self._user_override_fields(model_id, provider_id),
             self._live_provider_fields(model_id, provider_id),
-            _live_layer_fields(self._models.get(model_id)),
+            _live_layer_fields(self._marketplace_info(model_id, provider_id)),
             _exact_corrections_layer_fields(provider_id, model_id),
             _snapshot_layer_fields(provider_id, model_id),
         )
@@ -1443,7 +1447,7 @@ class ModelCatalog:
         layers: tuple[tuple[CatalogSource, dict[str, Any]], ...] = (
             ("user", self._user_override_fields(model_id, provider_id)),
             ("live", self._live_provider_fields(model_id, provider_id)),
-            ("live", _live_layer_fields(self._models.get(model_id))),
+            ("live", _live_layer_fields(self._marketplace_info(model_id, provider_id))),
             ("corrections", _corrections_layer_fields(provider_id, model_id)),
             ("snapshot", _snapshot_layer_fields(provider_id, model_id)),
         )
@@ -1488,7 +1492,7 @@ class ModelCatalog:
         """
         provider_id = (provider or "").strip().lower()
         context_window = self.resolve_context_window(model_id, provider_id)
-        info = self._models.get(model_id)
+        info = self._marketplace_info(model_id, provider_id)
         scoped_live = self._live_provider_fields(model_id, provider)
         scoped_max_output = int(scoped_live.get("max_output_tokens") or 0)
 
@@ -1518,6 +1522,9 @@ class ModelCatalog:
         elif scoped_max_output > 0:
             effective = scoped_max_output
             source = "catalog"
+        elif provider_id == "unbound":
+            effective = DEFAULT_MAX_TOKENS
+            source = "default"
         elif info and info.max_output_tokens > 0:
             effective = info.max_output_tokens
             source = "catalog"
@@ -1565,7 +1572,9 @@ class ModelCatalog:
                             published_max_tokens=published_max,
                         )
 
-        if capacity_only:
+        # Unbound reports a native output limit. Do not substitute the legacy
+        # near-window OpenRouter reservation for it.
+        if capacity_only or provider_id == "unbound":
             # Model configuration displays a capability, not the request's
             # output reservation. Keep the same selection and source chain.
             return effective, source
@@ -1663,6 +1672,8 @@ class ModelCatalog:
         scoped_window = int(scoped_live.get("context_window") or 0)
         if scoped_window > 0:
             return scoped_window, "catalog"
+        if provider_id == "unbound":
+            return DEFAULT_CONTEXT_WINDOW, "default"
         info = self._models.get(model_id)
         if info and info.context_window > 0:
             return info.context_window, "catalog"

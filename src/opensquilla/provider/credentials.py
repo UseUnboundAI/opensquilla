@@ -26,6 +26,8 @@ def credential_provider_hint(
     if _OPENROUTER_KEY_RE.fullmatch(key):
         return "openrouter"
     env_name = str(api_key_env or "").strip().upper()
+    if env_name == "UNBOUND_API_KEY":
+        return "unbound"
     if env_name == "TOKENRHYTHM_API_KEY":
         return "tokenrhythm"
     if env_name == "OPENROUTER_API_KEY":
@@ -43,6 +45,8 @@ def endpoint_provider_hint(base_url: object = "") -> str:
         hostname = str(urlparse(value).hostname or "").strip().lower()
     except ValueError:
         return ""
+    if hostname == "api.useunbound.ai":
+        return "unbound"
     if hostname == "tokenrhythm.studio":
         return "tokenrhythm"
     if hostname == "openrouter.ai":
