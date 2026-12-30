@@ -355,6 +355,12 @@ def live_catalog_refresh_fingerprint(config: Any) -> LiveCatalogRefreshFingerpri
         spec = get_provider_spec(runtime.provider)
     except UnknownProviderError:
         return ("", "", "")
+    if spec.provider_id == "unbound":
+        return (
+            runtime.provider,
+            _digest("unbound-account", runtime.api_key, runtime.base_url),
+            _digest("live-catalog-transport", str(runtime.proxy or "")),
+        )
     if not (spec.live_catalog_url and spec.live_catalog_shape):
         return ("", "", "")
     if spec.live_catalog_shape == "tokenrhythm":
@@ -2138,9 +2144,28 @@ async def refresh_live_model_catalog(
             spec = get_provider_spec(runtime.provider)
         except UnknownProviderError:
             return {}
+        target = catalog if catalog is not None else shared_catalog()
+        if spec.provider_id == "unbound":
+            from opensquilla.provider.selector import build_provider
+            from opensquilla.provider.unbound_catalog import unbound_entries
+
+            target.set_live_provider_entries("unbound", {})
+            if not runtime.api_key:
+                return {}
+            identity = live_catalog_refresh_fingerprint(config)
+            provider = build_provider(
+                "unbound", "", api_key=runtime.api_key, base_url=runtime.base_url,
+                proxy=runtime.proxy,
+            )
+            models = await asyncio.wait_for(
+                provider.list_models(), timeout=LIVE_CATALOG_TIMEOUT_SECONDS,
+            )
+            if identity != live_catalog_refresh_fingerprint(config):
+                return {}
+            target.set_live_provider_entries("unbound", unbound_entries(models))
+            return {"unbound": len(models)}
         if not (spec.live_catalog_url and spec.live_catalog_shape):
             return {}
-        target = catalog if catalog is not None else shared_catalog()
         if spec.live_catalog_shape == "tokenrhythm":
             coordinator = _current_coordinator(target)
             return await coordinator.refresh_active(config, force=force)
@@ -2170,6 +2195,9 @@ async def refresh_live_model_catalog_if_changed(
     current = live_catalog_refresh_fingerprint(config)
     if previous == current:
         return {}
+    if previous[0] == "unbound":
+        target = catalog if catalog is not None else shared_catalog()
+        target.set_live_provider_entries("unbound", {})
     # A credential/base authority change naturally has no matching auth LKG,
     # while the key-independent public snapshot may remain fresh. Only a
     # transport change within the same authority (normally the proxy) bypasses
