@@ -52,6 +52,25 @@ opensquilla configure provider --provider ollama --model llama3.1
 Prefer environment-variable references for API keys so secrets are not written
 directly into configuration files.
 
+### Unbound AI (experimental)
+
+Choose **Unbound AI** in Settings → Providers or during setup. Set
+`UNBOUND_API_KEY` in the gateway environment using your own
+[API key](https://useunbound.ai/settings/api/keys). Select a model from the
+authenticated [model list](https://useunbound.ai/docs/api/list-models).
+For CLI setup, replace the placeholder with the exact API model ID.
+
+```sh
+opensquilla configure provider --provider unbound --model '<model-id>' --api-key-env UNBOUND_API_KEY
+```
+
+The native connection uses `https://api.useunbound.ai/v1` and checks
+`GET /models` before sending a chat request. The picker requires streaming
+text chat and tool calling. It excludes Spicy, simulated and media-only
+models. Images require a model that accepts image input. Usage comes from
+the stream. Cost estimates use published USD token rates when available.
+There is no built-in tier preset.
+
 ### Endpoint (base URL) resolution
 
 `llm.base_url` resolves **explicit config → derived env var → provider
