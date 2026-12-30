@@ -729,6 +729,9 @@ def resolve_model_price(model_id: str, provider: str = "") -> ResolvedModelPrice
         if custom_price is not None:
             return ResolvedModelPrice(custom_price, "user_override")
         return ResolvedModelPrice(PriceEntry(0.0, 0.0, 0.0, 0.0), "custom_free")
+    if prov == "unbound":
+        # No same-name marketplace or static price is evidence of an Unbound rate.
+        return _catalog_price(model_id, prov) or ResolvedModelPrice(_DEFAULT_PRICING, "default")
     override = _lookup_price_override(model_id)
     if override is not None:
         return ResolvedModelPrice(override, "static_table")
