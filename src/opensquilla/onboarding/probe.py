@@ -790,18 +790,18 @@ def _discover_model_row(info: ModelInfo, provider_id: str) -> dict[str, object]:
     catalog = shared_catalog()
     if provider_id == "unbound":
         # Drafts must not inherit limits, prices or flags from a saved connection.
-        capabilities = ["chat", "tools"]
+        declared = ["chat", "tools"]
         if info.supports_reasoning:
-            capabilities.append("reasoning")
+            declared.append("reasoning")
         if info.supports_vision:
-            capabilities.append("vision")
+            declared.append("vision")
         override = catalog.user_context_window_override(info.model_id, provider=provider_id)
         return {
             "id": info.model_id,
             "name": info.display_name,
             "contextWindow": override or info.context_window,
             "maxOutputTokens": info.max_output_tokens,
-            "capabilities": capabilities,
+            "capabilities": declared,
             "pricing": {
                 "inputPer1k": info.input_cost_per_1k,
                 "outputPer1k": info.output_cost_per_1k,
