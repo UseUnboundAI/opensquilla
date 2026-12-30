@@ -116,6 +116,8 @@ def model_info_to_projection(model: dict[str, Any]) -> dict[str, Any]:
     else:
         if model.get("supports_tools"):
             capabilities.append("tools")
+        if provider_id == "unbound" and model.get("supports_reasoning"):
+            capabilities.append("reasoning")
         if model.get("supports_vision"):
             capabilities.append("vision")
 
@@ -130,7 +132,7 @@ def model_info_to_projection(model: dict[str, Any]) -> dict[str, Any]:
             "inputPer1k": model.get("input_cost_per_1k", 0.0),
             "outputPer1k": model.get("output_cost_per_1k", 0.0),
         },
-        "source": entry.source,
+        "source": "live" if provider_id == "unbound" else entry.source,
         "reasoningFormat": entry.reasoning_format,
         "metadata": metadata,
     }
@@ -288,6 +290,9 @@ class GatewayModelCatalogPort:
             # No trustworthy discovery support: preserve the explicitly saved
             # model instead of guessing every model in a metadata catalog.
             spec = get_provider_spec(provider)
+            if provider == "unbound":
+                # Do not resurrect a filtered or unlisted manually configured ID.
+                continue
             if discovered.ok and spec.live_catalog_shape == "tokenrhythm":
                 from opensquilla.provider.tokenrhythm_catalog import (
                     is_official_tokenrhythm_endpoint,
